@@ -21,7 +21,7 @@ ollama pull gemma4:e4b-it-q4_K_M
 ## Установка и запуск
 
 ```powershell
-cd ai-students-tracker-cli
+cd tracker
 python -m venv venv
 .\venv\Scripts\python.exe -m pip install -r requirements.txt
 .\run.ps1
