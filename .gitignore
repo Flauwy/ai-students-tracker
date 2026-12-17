@@ -11,3 +11,4 @@ __pycache__/
 schedule-dev/lab-booking/frontend/node_modules/
 schedule-dev/lab-booking/frontend/dist/
 schedule-dev/lab-booking/backend/www/
+.vscode/
