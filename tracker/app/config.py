@@ -20,6 +20,12 @@ class Settings:
         default_factory=lambda: Path(os.getenv("APP_DB", str(BASE_DIR / "data" / "app.db")))
     )
 
+    tracker_mode: str = field(default_factory=lambda: os.getenv("TRACKER_MODE", "demo").strip().lower())
+    schedule_api_url: str = field(
+        default_factory=lambda: os.getenv("SCHEDULE_API_URL", "http://localhost:8000").rstrip("/")
+    )
+    schedule_timeout: float = field(default_factory=lambda: float(os.getenv("SCHEDULE_TIMEOUT", "10")))
+
     llm_base_url: str = field(
         default_factory=lambda: os.getenv("LLM_BASE_URL", "http://127.0.0.1:11434/v1")
     )
@@ -32,6 +38,12 @@ class Settings:
 
     max_tool_steps: int = field(default_factory=lambda: _int("MAX_TOOL_STEPS", 4))
     history_limit: int = field(default_factory=lambda: _int("HISTORY_LIMIT", 12))
+
+    def __post_init__(self) -> None:
+        if self.tracker_mode not in {"demo", "schedule"}:
+            raise ValueError("TRACKER_MODE должен быть demo или schedule")
+        if self.schedule_timeout <= 0:
+            raise ValueError("SCHEDULE_TIMEOUT должен быть больше нуля")
 
 
 settings = Settings()
