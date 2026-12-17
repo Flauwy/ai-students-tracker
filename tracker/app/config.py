@@ -26,6 +26,9 @@ class Settings:
     )
     schedule_timeout: float = field(default_factory=lambda: float(os.getenv("SCHEDULE_TIMEOUT", "10")))
 
+    lti_consumer_key: str = field(default_factory=lambda: os.getenv("LTI_CONSUMER_KEY", ""))
+    lti_consumer_secret: str = field(default_factory=lambda: os.getenv("LTI_CONSUMER_SECRET", ""), repr=False)
+
     llm_base_url: str = field(
         default_factory=lambda: os.getenv("LLM_BASE_URL", "http://127.0.0.1:11434/v1")
     )

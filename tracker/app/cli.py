@@ -4,6 +4,8 @@ import asyncio
 import sys
 
 from app import db
+from app.config import settings
+from app.integrations.schedule_auth import ScheduleAuthError, login_student
 from app.domain import repository as repo
 from app.domain.models import Student
 from app.llm import agent
@@ -35,8 +37,17 @@ def main() -> None:
         sys.stdout.reconfigure(errors="replace")
 
     db.init_db()
+    if settings.tracker_mode == "schedule":
+        try:
+            session = asyncio.run(login_student())
+        except ScheduleAuthError as exc:
+            print(f"Ошибка входа: {exc}", file=sys.stderr)
+            raise SystemExit(1) from None
+        print(f"Вход в Schedule выполнен: {session.full_name} ({session.moodle_user_id}).")
+        return
+
     with db.session() as conn:
-        students = repo.list_students(conn)
+        students = [s for s in repo.list_students(conn) if not s.login.startswith("schedule:")]
 
     student = choose_student(students)
     if student is None:
