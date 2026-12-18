@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 import httpx
 
 from ..config import settings
@@ -37,3 +39,17 @@ class ScheduleClient:
         except (httpx.HTTPError, ValueError):
             return False
         return isinstance(payload, dict) and payload.get("status") == "ok"
+
+    async def get_disciplines(self) -> list[dict[str, Any]]:
+        return await self._get_list("/api/disciplines")
+
+    async def get_rooms(self) -> list[dict[str, Any]]:
+        return await self._get_list("/api/rooms")
+
+    async def _get_list(self, path: str) -> list[dict[str, Any]]:
+        response = await self._client.get(path)
+        response.raise_for_status()
+        payload = response.json()
+        if not isinstance(payload, list) or not all(isinstance(item, dict) for item in payload):
+            raise ValueError(f"Expected a JSON array of objects from {path}")
+        return payload

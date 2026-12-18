@@ -17,6 +17,22 @@ def schemas(subjects: list[str]) -> list[dict[str, Any]]:
         {
             "type": "function",
             "function": {
+                "name": "list_disciplines",
+                "description": "Доступные дисциплины Schedule, сроки занятий и номера аудиторий (room_id).",
+                "parameters": {"type": "object", "properties": {}, "required": []},
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "list_rooms",
+                "description": "Аудитории Schedule и их вместимость.",
+                "parameters": {"type": "object", "properties": {}, "required": []},
+            },
+        },
+        {
+            "type": "function",
+            "function": {
                 "name": "whoami",
                 "description": "Кто я: ФИО, группа и список дисциплин, по которым есть лабораторные.",
                 "parameters": {"type": "object", "properties": {}, "required": []},

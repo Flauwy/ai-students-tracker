@@ -3,12 +3,16 @@ from __future__ import annotations
 import asyncio
 import sys
 
+import httpx
+
 from app import db
 from app.config import settings
 from app.integrations.schedule_auth import ScheduleAuthError, login_student
 from app.domain import repository as repo
 from app.domain.models import Student
+from app.integrations.schedule_client import ScheduleClient
 from app.providers.local import LocalProvider
+from app.providers.schedule import ScheduleProvider
 from app.llm import agent
 from app.llm.provider import ProviderError
 
@@ -33,6 +37,41 @@ def choose_student(students: list[Student]) -> Student | None:
         print("Такого студента нет, попробуйте ещё раз.")
 
 
+async def run_schedule() -> None:
+    session = await login_student()
+    print(f"Вход в Schedule выполнен: {session.full_name} ({session.moodle_user_id}).")
+    async with ScheduleClient(token=session.token) as client:
+        scheduling = ScheduleProvider(session, client)
+        disciplines = await scheduling.disciplines()
+        if not disciplines:
+            if session.discipline_id is not None:
+                print("Дисциплина из курса Moodle недоступна.")
+            else:
+                print("Дисциплины пока не добавлены. Обратитесь к преподавателю.")
+            return
+
+        rooms = {room["id"]: room for room in await client.get_rooms()}
+        for number, discipline in enumerate(disciplines, 1):
+            room = rooms.get(discipline["room_id"])
+            location = f"{room['name']} ({room['capacity']} мест)" if room else "Аудитория не найдена"
+            print(f"{number}. {discipline['name']} — {location}")
+
+        selected = disciplines[0]
+        while len(disciplines) > 1:
+            try:
+                number = int(input("Выберите номер дисциплины: "))
+                if 1 <= number <= len(disciplines):
+                    selected = disciplines[number - 1]
+                    break
+            except ValueError:
+                pass
+            except (EOFError, KeyboardInterrupt):
+                return
+            print("Введите номер из списка.")
+        scheduling.discipline_id = selected["id"]
+        print(f"Выбрана дисциплина: {selected['name']}")
+
+
 def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")
@@ -40,11 +79,21 @@ def main() -> None:
     db.init_db()
     if settings.tracker_mode == "schedule":
         try:
-            session = asyncio.run(login_student())
+            asyncio.run(run_schedule())
+        except httpx.HTTPStatusError as exc:
+            code = exc.response.status_code
+            message = "Войдите повторно." if code == 401 else "Не удалось загрузить расписание."
+            print(f"Schedule (HTTP {code}): {message}", file=sys.stderr)
+            raise SystemExit(1) from None
+        except httpx.HTTPError:
+            print("Нет связи с Schedule.", file=sys.stderr)
+            raise SystemExit(1) from None
+        except (ValueError, KeyError) as exc:
+            print("Некорректный ответ Schedule.", file=sys.stderr)
+            raise SystemExit(1) from exc
         except ScheduleAuthError as exc:
             print(f"Ошибка входа: {exc}", file=sys.stderr)
             raise SystemExit(1) from None
-        print(f"Вход в Schedule выполнен: {session.full_name} ({session.moodle_user_id}).")
         return
 
     with db.session() as conn:
