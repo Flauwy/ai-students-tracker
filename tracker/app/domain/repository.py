@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
+from uuid import uuid4
 
 from app.domain.models import LabStatus, Slot, Student
 
@@ -35,7 +36,7 @@ def get_student(conn: sqlite3.Connection, student_id: int) -> Student | None:
 
 def get_student_by_login(conn: sqlite3.Connection, login: str) -> Student | None:
     row = conn.execute(
-        "SELECT student_id, full_name, group_name, login FROM students WHERE login = ?",
+        "SELECT student_id, full_name, group_name, login FROM students WHERE login = ? AND moodle_user_id IS NULL",
         (login.strip().lower(),),
     ).fetchone()
     return _student(row) if row else None
@@ -43,9 +44,25 @@ def get_student_by_login(conn: sqlite3.Connection, login: str) -> Student | None
 
 def list_students(conn: sqlite3.Connection) -> list[Student]:
     rows = conn.execute(
-        "SELECT student_id, full_name, group_name, login FROM students ORDER BY student_id"
+        "SELECT student_id, full_name, group_name, login FROM students WHERE moodle_user_id IS NULL ORDER BY student_id"
     ).fetchall()
     return [_student(r) for r in rows]
+
+
+def resolve_schedule_student(conn: sqlite3.Connection, moodle_user_id: str, full_name: str) -> int:
+    conn.execute(
+        """
+        INSERT INTO students (moodle_user_id, full_name, group_name, login)
+        VALUES (?, ?, '', ?)
+        ON CONFLICT(moodle_user_id) DO UPDATE SET full_name = excluded.full_name
+        WHERE students.full_name <> excluded.full_name
+        """,
+        (moodle_user_id, full_name, f"schedule:{uuid4().hex}"),
+    )
+    row = conn.execute(
+        "SELECT student_id FROM students WHERE moodle_user_id = ?", (moodle_user_id,)
+    ).fetchone()
+    return row["student_id"]
 
 
 def list_labs_for_student(conn: sqlite3.Connection, student_id: int) -> list[LabStatus]:
