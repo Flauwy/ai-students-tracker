@@ -8,6 +8,7 @@ from app.config import settings
 from app.integrations.schedule_auth import ScheduleAuthError, login_student
 from app.domain import repository as repo
 from app.domain.models import Student
+from app.providers.local import LocalProvider
 from app.llm import agent
 from app.llm.provider import ProviderError
 
@@ -56,6 +57,7 @@ def main() -> None:
     print(f"\n{student.full_name}, группа {student.group_name}.")
     print("Напишите вопрос про лабораторные и сдачу. Выход — Ctrl+C.\n")
 
+    scheduling = LocalProvider(student.student_id)
     while True:
         try:
             text = input("Вы: ").strip()
@@ -68,7 +70,7 @@ def main() -> None:
 
         print("Думаю…", end="", flush=True)
         try:
-            reply = asyncio.run(agent.answer(student.student_id, text))
+            reply = asyncio.run(agent.answer(scheduling, text))
         except (ProviderError, ValueError) as exc:
             print(f"\r{' ' * 12}\rОшибка: {exc}\n")
             continue
