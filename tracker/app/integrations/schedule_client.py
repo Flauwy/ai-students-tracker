@@ -46,8 +46,21 @@ class ScheduleClient:
     async def get_rooms(self) -> list[dict[str, Any]]:
         return await self._get_list("/api/rooms")
 
-    async def _get_list(self, path: str) -> list[dict[str, Any]]:
-        response = await self._client.get(path)
+    async def get_slots(
+        self, discipline_id: int, *, date_from: str | None = None, date_to: str | None = None
+    ) -> list[dict[str, Any]]:
+        params = {"discipline_id": str(discipline_id)}
+        if date_from:
+            params["date_from"] = date_from
+        if date_to:
+            params["date_to"] = date_to
+        return await self._get_list("/api/slots", params)
+
+    async def get_my_bookings(self) -> list[dict[str, Any]]:
+        return await self._get_list("/api/bookings/my")
+
+    async def _get_list(self, path: str, params: dict[str, str] | None = None) -> list[dict[str, Any]]:
+        response = await self._client.get(path, params=params)
         response.raise_for_status()
         payload = response.json()
         if not isinstance(payload, list) or not all(isinstance(item, dict) for item in payload):

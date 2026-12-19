@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Any
 
 from app.domain.session import StudentSession
@@ -5,7 +6,7 @@ from app.integrations.schedule_client import ScheduleClient
 
 
 class ScheduleProvider:
-    supported_tools = frozenset({"whoami", "list_disciplines", "list_rooms"})
+    supported_tools = frozenset({"whoami", "list_disciplines", "list_rooms", "list_available_slots"})
 
     def __init__(self, session: StudentSession, client: ScheduleClient):
         self.session = session
@@ -25,9 +26,32 @@ class ScheduleProvider:
     async def subjects(self) -> list[str]:
         return [d["name"] for d in await self.disciplines()]
 
+    async def available_slots(self, args: dict[str, Any]) -> list[dict[str, Any]]:
+        discipline = next((d for d in await self.disciplines() if d["id"] == self.discipline_id), None)
+        if discipline is None:
+            raise ValueError("Выберите доступную дисциплину.")
+        start = max(args.get("date_from") or discipline["date_from"], discipline["date_from"])
+        end = min(args.get("date_to") or discipline["date_to"], discipline["date_to"])
+        if start > end:
+            return []
+        slots = await self.client.get_slots(discipline["id"], date_from=start, date_to=end)
+        my_slot_ids = {b["slot_id"] for b in await self.client.get_my_bookings() if b["status"] == "active"}
+        today = date.today().isoformat()
+        return [
+            {"slot_id": s["id"], **{k: s[k] for k in (
+                "date", "pair_number", "time_start", "time_end", "room_name", "available", "capacity"
+            )}}
+            for s in slots
+            if start <= s["date"] <= end and s["date"] > today
+            and s["room_id"] == discipline["room_id"] and s["id"] not in my_slot_ids
+            and not s["is_blocked"] and s["available"] > 0
+        ]
+
     async def execute(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         if self.session.expired:
             return {"ok": False, "code": "session_expired", "message": "Сессия истекла. Войдите повторно."}
+        if name == "list_available_slots":
+            return {"ok": True, "slots": await self.available_slots(args)}
         if name == "list_disciplines":
             return {"ok": True, "disciplines": await self.disciplines()}
         if name == "list_rooms":

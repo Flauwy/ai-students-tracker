@@ -84,7 +84,8 @@ async def answer(scheduling: SchedulingProvider, text: str) -> str:
         *history,
         {"role": "user", "content": text},
     ]
-    schemas = [s for s in tools.schemas(subjects) if s["function"]["name"] in scheduling.supported_tools]
+    available = tools.schemas(subjects, schedule="list_disciplines" in scheduling.supported_tools)
+    schemas = [s for s in available if s["function"]["name"] in scheduling.supported_tools]
 
     reply = "Не получилось ответить. Попробуйте переформулировать вопрос."
     for _ in range(settings.max_tool_steps):
