@@ -21,6 +21,7 @@ def schemas(subjects: list[str], *, schedule: bool = False) -> list[dict[str, An
             for key, label in (("date_from", "С даты"), ("date_to", "До даты"))
         }
 
+    cancel_key = "booking_id" if schedule else "slot_id"
     return [
         {
             "type": "function",
@@ -95,16 +96,16 @@ def schemas(subjects: list[str], *, schedule: bool = False) -> list[dict[str, An
             "type": "function",
             "function": {
                 "name": "cancel_booking",
-                "description": "Отменить свою запись на слот по его slot_id.",
+                "description": f"Отменить свою запись по {cancel_key} из list_my_bookings.",
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "slot_id": {
+                        cancel_key: {
                             "type": "integer",
-                            "description": "Номер слота, на который я записан",
+                            "description": "Идентификатор из списка моих записей",
                         }
                     },
-                    "required": ["slot_id"],
+                    "required": [cancel_key],
                 },
             },
         },
@@ -146,8 +147,9 @@ async def call_tool(
         if subject is not None and not isinstance(subject, str):
             return _bad_args("Параметр subject должен быть строкой.")
     if name in {"book_slot", "cancel_booking"}:
-        slot_id = _as_int(args.get("slot_id"))
-        if slot_id is None:
-            return _bad_args("Параметр slot_id обязателен и должен быть целым числом.")
-        args["slot_id"] = slot_id
+        key = provider.cancellation_key if name == "cancel_booking" else "slot_id"
+        identifier = _as_int(args.get(key))
+        if identifier is None or identifier <= 0:
+            return _bad_args(f"Параметр {key} должен быть положительным целым числом.")
+        args[key] = identifier
     return await provider.execute(name, args)

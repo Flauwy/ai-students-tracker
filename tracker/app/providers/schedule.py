@@ -9,7 +9,11 @@ from app.integrations.schedule_client import ScheduleClient
 
 
 class ScheduleProvider:
-    supported_tools = frozenset({"whoami", "list_disciplines", "list_rooms", "list_available_slots", "list_my_bookings", "book_slot"})
+    supported_tools = frozenset({
+        "whoami", "list_disciplines", "list_rooms", "list_available_slots",
+        "list_my_bookings", "book_slot", "cancel_booking",
+    })
+    cancellation_key = "booking_id"
 
     def __init__(
         self, session: StudentSession, client: ScheduleClient,
@@ -81,6 +85,16 @@ class ScheduleProvider:
         booking = await self.client.book_slot(slot_id, self.discipline_id)
         return {"ok": True, "booking_id": booking["id"], "slot": slot, "message": "Запись создана."}
 
+    async def cancel_booking(self, booking_id: int) -> dict[str, Any]:
+        bookings = await self.my_bookings()
+        booking = next((b for b in bookings if b["booking_id"] == booking_id), None)
+        if booking is None:
+            return {"ok": False, "code": "not_found", "message": "Такой активной записи у вас нет."}
+        if not self.confirm or not self.confirm("cancel_booking", booking):
+            return {"ok": False, "code": "declined", "message": "Отмена не подтверждена."}
+        await self.client.cancel_booking(booking_id)
+        return {"ok": True, "booking_id": booking_id, "message": "Запись отменена."}
+
     async def execute(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         try:
             return await self._execute(name, args)
@@ -102,6 +116,8 @@ class ScheduleProvider:
     async def _execute(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         if self.session.expired:
             return {"ok": False, "code": "session_expired", "message": "Сессия истекла. Войдите повторно."}
+        if name == "cancel_booking":
+            return await self.cancel_booking(args["booking_id"])
         if name == "book_slot":
             return await self.book_slot(args["slot_id"])
         if name == "list_my_bookings":

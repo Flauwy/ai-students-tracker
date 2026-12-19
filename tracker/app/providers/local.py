@@ -5,6 +5,7 @@ from app.domain import service
 
 
 class LocalProvider:
+    cancellation_key = "slot_id"
     supported_tools = frozenset({
         "whoami", "list_my_labs", "list_available_slots",
         "list_my_bookings", "book_slot", "cancel_booking",

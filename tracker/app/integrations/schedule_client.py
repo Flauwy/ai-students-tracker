@@ -66,6 +66,10 @@ class ScheduleClient:
         response.raise_for_status()
         return response.json()
 
+    async def cancel_booking(self, booking_id: int) -> None:
+        response = await self._client.delete(f"/api/bookings/{booking_id}")
+        response.raise_for_status()
+
     async def _get_list(self, path: str, params: dict[str, str] | None = None) -> list[dict[str, Any]]:
         response = await self._client.get(path, params=params)
         response.raise_for_status()
