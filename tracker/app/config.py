@@ -33,7 +33,7 @@ class Settings:
         default_factory=lambda: os.getenv("LLM_BASE_URL", "http://127.0.0.1:11434/v1")
     )
     llm_model: str = field(default_factory=lambda: os.getenv("LLM_MODEL", "gemma4:e4b-it-q4_K_M"))
-    llm_api_key: str = field(default_factory=lambda: os.getenv("LLM_API_KEY", "ollama"))
+    llm_api_key: str = field(default_factory=lambda: os.getenv("LLM_API_KEY", "ollama"), repr=False)
     llm_temperature: float = field(default_factory=lambda: float(os.getenv("LLM_TEMPERATURE", "0")))
     llm_max_tokens: int = field(default_factory=lambda: _int("LLM_MAX_TOKENS", 700))
     llm_keep_alive: str = field(default_factory=lambda: os.getenv("LLM_KEEP_ALIVE", "30m"))

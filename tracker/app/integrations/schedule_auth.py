@@ -65,7 +65,7 @@ async def login_student(*, transport: httpx.AsyncBaseTransport | None = None) ->
     form = _launch_form(url)
     try:
         async with httpx.AsyncClient(
-            timeout=settings.schedule_timeout, transport=transport, follow_redirects=False
+            timeout=settings.schedule_timeout, transport=transport, follow_redirects=False, trust_env=False
         ) as client:
             response = await client.post(url, data=form)
         if response.status_code == 403:

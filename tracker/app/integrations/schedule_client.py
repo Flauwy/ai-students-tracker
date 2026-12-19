@@ -19,6 +19,7 @@ class ScheduleClient:
             timeout=settings.schedule_timeout,
             headers={"Authorization": f"Bearer {token}"} if token else None,
             transport=transport,
+            trust_env=False,
         )
 
     async def __aenter__(self) -> ScheduleClient:

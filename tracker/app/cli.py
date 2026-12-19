@@ -2,15 +2,17 @@ from __future__ import annotations
 
 import asyncio
 import sys
+from typing import Any
 
 import httpx
 
 from app import db
 from app.config import settings
-from app.integrations.schedule_auth import ScheduleAuthError, login_student
 from app.domain import repository as repo
 from app.domain.models import Student
+from app.integrations.schedule_auth import ScheduleAuthError, login_student
 from app.integrations.schedule_client import ScheduleClient
+from app.providers.base import SchedulingProvider
 from app.providers.local import LocalProvider
 from app.providers.schedule import ScheduleProvider
 from app.llm import agent
@@ -37,11 +39,28 @@ def choose_student(students: list[Student]) -> Student | None:
         print("Такого студента нет, попробуйте ещё раз.")
 
 
+def confirm_action(name: str, details: dict[str, Any]) -> bool:
+    if name == "book_slot":
+        action = f"Записаться на слот №{details['slot_id']}"
+    else:
+        action = f"Отменить запись №{details['booking_id']}"
+    summary = (
+        f"{action} — {details['discipline_name']}, {details['date']}, "
+        f"пара {details['pair_number']} ({details['time_start']}–{details['time_end']}), "
+        f"{details['room_name']}"
+    )
+    print("\n" + "".join(c for c in summary if c.isprintable()))
+    try:
+        return input("Подтвердить? [да/нет]: ").strip().lower() == "да"
+    except (EOFError, KeyboardInterrupt):
+        return False
+
+
 async def run_schedule() -> None:
     session = await login_student()
     print(f"Вход в Schedule выполнен: {session.full_name} ({session.moodle_user_id}).")
     async with ScheduleClient(token=session.token) as client:
-        scheduling = ScheduleProvider(session, client)
+        scheduling = ScheduleProvider(session, client, confirm=confirm_action)
         disciplines = await scheduling.disciplines()
         if not disciplines:
             if session.discipline_id is not None:
@@ -70,6 +89,8 @@ async def run_schedule() -> None:
             print("Введите номер из списка.")
         scheduling.discipline_id = selected["id"]
         print(f"Выбрана дисциплина: {selected['name']}")
+        print("Спросите про свободные слоты или свои записи. Выход — Ctrl+C.\n")
+        await chat(scheduling)
 
 
 def main() -> None:
@@ -88,9 +109,9 @@ def main() -> None:
         except httpx.HTTPError:
             print("Нет связи с Schedule.", file=sys.stderr)
             raise SystemExit(1) from None
-        except (ValueError, KeyError) as exc:
+        except (ValueError, KeyError, TypeError):
             print("Некорректный ответ Schedule.", file=sys.stderr)
-            raise SystemExit(1) from exc
+            raise SystemExit(1) from None
         except ScheduleAuthError as exc:
             print(f"Ошибка входа: {exc}", file=sys.stderr)
             raise SystemExit(1) from None
@@ -106,7 +127,10 @@ def main() -> None:
     print(f"\n{student.full_name}, группа {student.group_name}.")
     print("Напишите вопрос про лабораторные и сдачу. Выход — Ctrl+C.\n")
 
-    scheduling = LocalProvider(student.student_id)
+    asyncio.run(chat(LocalProvider(student.student_id)))
+
+
+async def chat(scheduling: SchedulingProvider) -> None:
     while True:
         try:
             text = input("Вы: ").strip()
@@ -119,12 +143,12 @@ def main() -> None:
 
         print("Думаю…", end="", flush=True)
         try:
-            reply = asyncio.run(agent.answer(scheduling, text))
-        except (ProviderError, ValueError) as exc:
+            reply = await agent.answer(scheduling, text)
+        except ProviderError as exc:
             print(f"\r{' ' * 12}\rОшибка: {exc}\n")
             continue
-        except Exception as exc:
-            print(f"\r{' ' * 12}\rОшибка: {exc}\n")
+        except Exception:
+            print("\nОшибка обработки запроса. Проверьте свои записи перед повтором.\n")
             continue
         finally:
             print(f"\r{' ' * 12}\r", end="", flush=True)

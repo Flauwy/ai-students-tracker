@@ -43,7 +43,10 @@ def schemas(subjects: list[str], *, schedule: bool = False) -> list[dict[str, An
             "type": "function",
             "function": {
                 "name": "whoami",
-                "description": "Кто я: ФИО, группа и список дисциплин, по которым есть лабораторные.",
+                "description": (
+                    "Моё имя, роль и выбранная дисциплина." if schedule else
+                    "Кто я: ФИО, группа и список дисциплин, по которым есть лабораторные."
+                ),
                 "parameters": {"type": "object", "properties": {}, "required": []},
             },
         },
@@ -59,7 +62,10 @@ def schemas(subjects: list[str], *, schedule: bool = False) -> list[dict[str, An
             "type": "function",
             "function": {
                 "name": "list_available_slots",
-                "description": "Свободные слоты на сдачу. Можно отфильтровать по дисциплине.",
+                "description": (
+                    "Первые 20 свободных слотов выбранной дисциплины и общее число за период."
+                    if schedule else "Свободные слоты на сдачу. Можно отфильтровать по дисциплине."
+                ),
                 "parameters": {
                     "type": "object",
                     "properties": slot_filters,
@@ -117,8 +123,11 @@ def _as_int(value: Any) -> int | None:
         return None
     if isinstance(value, int):
         return value
-    if isinstance(value, str) and value.strip().lstrip("-").isdigit():
-        return int(value.strip())
+    if isinstance(value, str) and value.strip().isdecimal():
+        try:
+            return int(value)
+        except ValueError:
+            return None
     return None
 
 
@@ -147,7 +156,7 @@ async def call_tool(
         if subject is not None and not isinstance(subject, str):
             return _bad_args("Параметр subject должен быть строкой.")
     if name in {"book_slot", "cancel_booking"}:
-        key = provider.cancellation_key if name == "cancel_booking" else "slot_id"
+        key = "booking_id" if name == "cancel_booking" and provider.mode == "schedule" else "slot_id"
         identifier = _as_int(args.get(key))
         if identifier is None or identifier <= 0:
             return _bad_args(f"Параметр {key} должен быть положительным целым числом.")

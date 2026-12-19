@@ -65,17 +65,17 @@ async def complete(messages: list[dict], tools: list[dict]) -> AssistantTurn:
             response = await client.post(url, headers=headers, json=_payload(messages, tools))
     except httpx.HTTPError as exc:
         raise ProviderError(
-            f"нет соединения с моделью по адресу {settings.llm_base_url} ({exc.__class__.__name__}). "
+            f"нет соединения с моделью ({exc.__class__.__name__}). "
             "Проверьте, что Ollama запущена: ollama serve"
         ) from exc
 
     if response.status_code >= 400:
-        raise ProviderError(f"LLM вернула {response.status_code}: {response.text[:500]}")
+        raise ProviderError(f"LLM вернула HTTP {response.status_code}.")
 
     data = response.json()
     choices = data.get("choices") or []
     if not choices:
-        raise ProviderError(f"Пустой ответ модели: {str(data)[:500]}")
+        raise ProviderError("Пустой ответ модели.")
 
     message = choices[0].get("message") or {}
     tool_calls = [

@@ -1,8 +1,8 @@
 from collections.abc import Callable
 from datetime import date
+from typing import Any
 
 import httpx
-from typing import Any
 
 from app.domain.session import StudentSession
 from app.integrations.schedule_client import ScheduleClient
@@ -13,7 +13,7 @@ class ScheduleProvider:
         "whoami", "list_disciplines", "list_rooms", "list_available_slots",
         "list_my_bookings", "book_slot", "cancel_booking",
     })
-    cancellation_key = "booking_id"
+    mode = "schedule"
 
     def __init__(
         self, session: StudentSession, client: ScheduleClient,
@@ -35,7 +35,7 @@ class ScheduleProvider:
         return self._disciplines
 
     async def subjects(self) -> list[str]:
-        return [d["name"] for d in await self.disciplines()]
+        return [d["name"] for d in await self.disciplines() if d["id"] == self.discipline_id]
 
     async def available_slots(self, args: dict[str, Any]) -> list[dict[str, Any]]:
         discipline = next((d for d in await self.disciplines() if d["id"] == self.discipline_id), None)
@@ -123,7 +123,8 @@ class ScheduleProvider:
         if name == "list_my_bookings":
             return {"ok": True, "bookings": await self.my_bookings()}
         if name == "list_available_slots":
-            return {"ok": True, "slots": await self.available_slots(args)}
+            slots = await self.available_slots(args)
+            return {"ok": True, "slots": slots[:20], "total": len(slots)}
         if name == "list_disciplines":
             return {"ok": True, "disciplines": await self.disciplines()}
         if name == "list_rooms":
