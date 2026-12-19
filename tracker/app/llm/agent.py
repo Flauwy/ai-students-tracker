@@ -51,7 +51,6 @@ async def _run_tool(scheduling: SchedulingProvider, call: ToolCall) -> dict[str,
     arguments = call.arguments
     result = payload
     if scheduling.mode == "schedule":
-        # Keep student data and arbitrary model arguments out of the audit log.
         arguments = {}
         result = {key: payload[key] for key in ("ok", "code", "booking_id") if key in payload}
     with db.session() as conn:
