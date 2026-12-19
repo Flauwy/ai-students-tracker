@@ -6,7 +6,7 @@ from app.integrations.schedule_client import ScheduleClient
 
 
 class ScheduleProvider:
-    supported_tools = frozenset({"whoami", "list_disciplines", "list_rooms", "list_available_slots"})
+    supported_tools = frozenset({"whoami", "list_disciplines", "list_rooms", "list_available_slots", "list_my_bookings"})
 
     def __init__(self, session: StudentSession, client: ScheduleClient):
         self.session = session
@@ -47,9 +47,26 @@ class ScheduleProvider:
             and not s["is_blocked"] and s["available"] > 0
         ]
 
+    async def my_bookings(self) -> list[dict[str, Any]]:
+        bookings = await self.client.get_my_bookings()
+        return [
+            {
+                "booking_id": b["id"], "slot_id": b["slot_id"],
+                "discipline_id": b["discipline_id"], "discipline_name": b["discipline_name"],
+                "date": b["slot_date"], "pair_number": b["pair_number"],
+                "time_start": b["time_start"], "time_end": b["time_end"],
+                "room_name": b["room_name"], "status": b["status"], "attended": b["attended"],
+            }
+            for b in bookings
+            if b["status"] == "active" and b["moodle_user_id"] == self.session.moodle_user_id
+            and (self.session.discipline_id is None or b["discipline_id"] == self.session.discipline_id)
+        ]
+
     async def execute(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         if self.session.expired:
             return {"ok": False, "code": "session_expired", "message": "Сессия истекла. Войдите повторно."}
+        if name == "list_my_bookings":
+            return {"ok": True, "bookings": await self.my_bookings()}
         if name == "list_available_slots":
             return {"ok": True, "slots": await self.available_slots(args)}
         if name == "list_disciplines":
