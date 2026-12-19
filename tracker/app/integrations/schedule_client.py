@@ -59,6 +59,13 @@ class ScheduleClient:
     async def get_my_bookings(self) -> list[dict[str, Any]]:
         return await self._get_list("/api/bookings/my")
 
+    async def book_slot(self, slot_id: int, discipline_id: int) -> dict[str, Any]:
+        response = await self._client.post(
+            "/api/bookings", json={"slot_id": slot_id, "discipline_id": discipline_id}
+        )
+        response.raise_for_status()
+        return response.json()
+
     async def _get_list(self, path: str, params: dict[str, str] | None = None) -> list[dict[str, Any]]:
         response = await self._client.get(path, params=params)
         response.raise_for_status()

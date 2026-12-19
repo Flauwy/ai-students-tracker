@@ -1,4 +1,7 @@
+from collections.abc import Callable
 from datetime import date
+
+import httpx
 from typing import Any
 
 from app.domain.session import StudentSession
@@ -6,9 +9,13 @@ from app.integrations.schedule_client import ScheduleClient
 
 
 class ScheduleProvider:
-    supported_tools = frozenset({"whoami", "list_disciplines", "list_rooms", "list_available_slots", "list_my_bookings"})
+    supported_tools = frozenset({"whoami", "list_disciplines", "list_rooms", "list_available_slots", "list_my_bookings", "book_slot"})
 
-    def __init__(self, session: StudentSession, client: ScheduleClient):
+    def __init__(
+        self, session: StudentSession, client: ScheduleClient,
+        *, confirm: Callable[[str, dict[str, Any]], bool] | None = None,
+    ):
+        self.confirm = confirm
         self.session = session
         self.client = client
         self.student_id = session.student_id
@@ -62,9 +69,41 @@ class ScheduleProvider:
             and (self.session.discipline_id is None or b["discipline_id"] == self.session.discipline_id)
         ]
 
+    async def book_slot(self, slot_id: int) -> dict[str, Any]:
+        slots = await self.available_slots({})
+        slot = next((s for s in slots if s["slot_id"] == slot_id), None)
+        if slot is None or self.discipline_id is None:
+            return {"ok": False, "code": "unavailable", "message": "Слот недоступен или уже забронирован."}
+        discipline = next(d for d in await self.disciplines() if d["id"] == self.discipline_id)
+        slot["discipline_name"] = discipline["name"]
+        if not self.confirm or not self.confirm("book_slot", slot):
+            return {"ok": False, "code": "declined", "message": "Запись не подтверждена."}
+        booking = await self.client.book_slot(slot_id, self.discipline_id)
+        return {"ok": True, "booking_id": booking["id"], "slot": slot, "message": "Запись создана."}
+
     async def execute(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
+        try:
+            return await self._execute(name, args)
+        except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code
+            message = {
+                401: "Сессия истекла. Войдите повторно.",
+                403: "Нет доступа к этой операции.",
+                404: "Запись или слот не найдены.",
+                409: "Слот занят, заблокирован или запись уже изменилась. Обновите список.",
+                422: "Schedule отклонил параметры запроса.",
+            }.get(status, "Ошибка Schedule. Проверьте свои записи.")
+            return {"ok": False, "code": f"http_{status}", "message": message}
+        except httpx.RequestError:
+            return {"ok": False, "code": "network_error", "message": "Сбой связи. Проверьте свои записи."}
+        except (ValueError, KeyError, TypeError):
+            return {"ok": False, "code": "invalid_response", "message": "Не удалось прочитать данные Schedule."}
+
+    async def _execute(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         if self.session.expired:
             return {"ok": False, "code": "session_expired", "message": "Сессия истекла. Войдите повторно."}
+        if name == "book_slot":
+            return await self.book_slot(args["slot_id"])
         if name == "list_my_bookings":
             return {"ok": True, "bookings": await self.my_bookings()}
         if name == "list_available_slots":
