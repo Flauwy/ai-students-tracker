@@ -187,3 +187,17 @@ def mark_lab_not_booked(conn: sqlite3.Connection, student_id: int, lab_id: int) 
         """,
         (student_id, lab_id),
     )
+
+
+def list_chat_messages(
+    conn: sqlite3.Connection, student_id: int, limit: int
+) -> list[dict[str, str]]:
+    rows = conn.execute(
+        """
+        SELECT role, content FROM chat_messages
+        WHERE student_id = ?
+        ORDER BY id DESC LIMIT ?
+        """,
+        (student_id, limit),
+    ).fetchall()
+    return [dict(row) for row in reversed(rows)]
