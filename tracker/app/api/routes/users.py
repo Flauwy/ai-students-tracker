@@ -9,12 +9,6 @@ from app.domain.session import StudentSession
 router = APIRouter()
 
 
-@router.get(
-    "/me",
-    responses={
-        401: {"description": "Missing, invalid or expired Schedule token"},
-        503: {"description": "Schedule authentication is not configured"},
-    },
-)
+@router.get("/me", summary="Get the current user")
 async def me(session: Annotated[StudentSession, Depends(get_session)]) -> UserResponse:
     return UserResponse.model_validate(session, from_attributes=True)
