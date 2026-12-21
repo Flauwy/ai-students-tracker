@@ -42,6 +42,15 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 
 CREATE INDEX IF NOT EXISTS idx_chat_student ON chat_messages(student_id, id);
 
+CREATE TABLE IF NOT EXISTS pending_actions (
+    student_id      INTEGER PRIMARY KEY REFERENCES students(student_id),
+    confirmation_id TEXT NOT NULL UNIQUE,
+    discipline_id   INTEGER NOT NULL,
+    action          TEXT NOT NULL,
+    details         TEXT NOT NULL,
+    expires_at      INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS tool_calls_log (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     student_id INTEGER NOT NULL REFERENCES students(student_id),

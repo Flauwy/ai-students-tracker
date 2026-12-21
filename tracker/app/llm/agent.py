@@ -20,7 +20,7 @@ def _history(conn, student_id: int) -> list[dict[str, str]]:
     return [{"role": r["role"], "content": r["content"]} for r in reversed(rows)]
 
 
-def _save_message(conn, student_id: int, role: str, content: str) -> None:
+def save_message(conn, student_id: int, role: str, content: str) -> None:
     conn.execute(
         "INSERT INTO chat_messages (student_id, role, content, created_at) VALUES (?, ?, ?, ?)",
         (student_id, role, content, db.now_str()),
@@ -45,7 +45,7 @@ def _assistant_message(turn: AssistantTurn) -> dict[str, Any]:
     }
 
 
-async def _run_tool(scheduling: SchedulingProvider, call: ToolCall) -> dict[str, Any]:
+async def run_tool(scheduling: SchedulingProvider, call: ToolCall) -> dict[str, Any]:
     student_id = scheduling.student_id
     payload = await tools.call_tool(call.name, call.arguments, provider=scheduling)
     arguments = call.arguments
@@ -62,7 +62,7 @@ async def _run_tool(scheduling: SchedulingProvider, call: ToolCall) -> dict[str,
                 call.name if call.name in scheduling.supported_tools else "unknown_tool",
                 json.dumps(arguments, ensure_ascii=False),
                 json.dumps(result, ensure_ascii=False)[:4000],
-                int(not payload.get("ok", False)),
+                int(not payload.get("ok", False) and payload.get("code") != "pending"),
                 db.now_str(),
             ),
         )
@@ -77,7 +77,7 @@ async def answer(scheduling: SchedulingProvider, text: str) -> str:
         if student is None:
             raise ValueError("Студент не найден.")
         history = _history(conn, student_id)
-        _save_message(conn, student_id, "user", text)
+        save_message(conn, student_id, "user", text)
 
     schedule = scheduling.mode == "schedule"
     messages: list[dict[str, Any]] = [
@@ -103,13 +103,13 @@ async def answer(scheduling: SchedulingProvider, text: str) -> str:
 
         messages.append(_assistant_message(turn))
         for call in turn.tool_calls:
-            payload = await _run_tool(scheduling, call)
+            payload = await run_tool(scheduling, call)
             if schedule and (call.name in {"book_slot", "cancel_booking"} or not payload["ok"]):
                 reply = payload["message"]
                 if payload["ok"]:
                     reply += f" Номер записи: {payload['booking_id']}."
                 with db.session() as conn:
-                    _save_message(conn, student_id, "assistant", reply)
+                    save_message(conn, student_id, "assistant", reply)
                 return reply
             messages.append(
                 {
@@ -120,5 +120,5 @@ async def answer(scheduling: SchedulingProvider, text: str) -> str:
             )
 
     with db.session() as conn:
-        _save_message(conn, student_id, "assistant", reply)
+        save_message(conn, student_id, "assistant", reply)
     return reply

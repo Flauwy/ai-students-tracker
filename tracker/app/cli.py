@@ -14,7 +14,7 @@ from app.integrations.schedule_auth import ScheduleAuthError, login_student
 from app.integrations.schedule_client import ScheduleClient
 from app.providers.base import SchedulingProvider
 from app.providers.local import LocalProvider
-from app.providers.schedule import ScheduleProvider
+from app.providers.schedule import ScheduleProvider, action_summary
 from app.llm import agent
 from app.llm.provider import ProviderError
 
@@ -40,16 +40,7 @@ def choose_student(students: list[Student]) -> Student | None:
 
 
 def confirm_action(name: str, details: dict[str, Any]) -> bool:
-    if name == "book_slot":
-        action = f"Записаться на слот №{details['slot_id']}"
-    else:
-        action = f"Отменить запись №{details['booking_id']}"
-    summary = (
-        f"{action} — {details['discipline_name']}, {details['date']}, "
-        f"пара {details['pair_number']} ({details['time_start']}–{details['time_end']}), "
-        f"{details['room_name']}"
-    )
-    print("\n" + "".join(c for c in summary if c.isprintable()))
+    print("\n" + action_summary(name, details))
     try:
         return input("Подтвердить? [да/нет]: ").strip().lower() == "да"
     except (EOFError, KeyboardInterrupt):

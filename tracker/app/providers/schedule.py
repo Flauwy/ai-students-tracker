@@ -8,6 +8,19 @@ from app.domain.session import StudentSession
 from app.integrations.schedule_client import ScheduleClient
 
 
+def action_summary(name: str, details: dict[str, Any]) -> str:
+    if name == "book_slot":
+        action = f"Записаться на слот №{details['slot_id']}"
+    else:
+        action = f"Отменить запись №{details['booking_id']}"
+    summary = (
+        f"{action} — {details['discipline_name']}, {details['date']}, "
+        f"пара {details['pair_number']} ({details['time_start']}–{details['time_end']}), "
+        f"{details['room_name']}"
+    )
+    return "".join(c for c in summary if c.isprintable())
+
+
 class ScheduleProvider:
     supported_tools = frozenset({
         "whoami", "list_disciplines", "list_rooms", "list_available_slots",
@@ -17,7 +30,7 @@ class ScheduleProvider:
 
     def __init__(
         self, session: StudentSession, client: ScheduleClient,
-        *, confirm: Callable[[str, dict[str, Any]], bool] | None = None,
+        *, confirm: Callable[[str, dict[str, Any]], bool | None] | None = None,
     ):
         self.confirm = confirm
         self.session = session
@@ -73,6 +86,15 @@ class ScheduleProvider:
             and (self.session.discipline_id is None or b["discipline_id"] == self.session.discipline_id)
         ]
 
+    def _confirmation(self, name: str, details: dict[str, Any]) -> dict[str, Any] | None:
+        decision = self.confirm(name, details) if self.confirm else False
+        if decision is True:
+            return None
+        if decision is None:
+            return {"ok": False, "code": "pending", "message": action_summary(name, details) + "?"}
+        message = "Запись не подтверждена." if name == "book_slot" else "Отмена не подтверждена."
+        return {"ok": False, "code": "declined", "message": message}
+
     async def book_slot(self, slot_id: int) -> dict[str, Any]:
         slots = await self.available_slots({})
         slot = next((s for s in slots if s["slot_id"] == slot_id), None)
@@ -80,8 +102,8 @@ class ScheduleProvider:
             return {"ok": False, "code": "unavailable", "message": "Слот недоступен или уже забронирован."}
         discipline = next(d for d in await self.disciplines() if d["id"] == self.discipline_id)
         slot["discipline_name"] = discipline["name"]
-        if not self.confirm or not self.confirm("book_slot", slot):
-            return {"ok": False, "code": "declined", "message": "Запись не подтверждена."}
+        if result := self._confirmation("book_slot", slot):
+            return result
         booking = await self.client.book_slot(slot_id, self.discipline_id)
         return {"ok": True, "booking_id": booking["id"], "slot": slot, "message": "Запись создана."}
 
@@ -90,8 +112,8 @@ class ScheduleProvider:
         booking = next((b for b in bookings if b["booking_id"] == booking_id), None)
         if booking is None:
             return {"ok": False, "code": "not_found", "message": "Такой активной записи у вас нет."}
-        if not self.confirm or not self.confirm("cancel_booking", booking):
-            return {"ok": False, "code": "declined", "message": "Отмена не подтверждена."}
+        if result := self._confirmation("cancel_booking", booking):
+            return result
         await self.client.cancel_booking(booking_id)
         return {"ok": True, "booking_id": booking_id, "message": "Запись отменена."}
 

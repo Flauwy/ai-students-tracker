@@ -10,3 +10,11 @@ class ChatRequest(BaseModel):
 
 class ChatResponse(BaseModel):
     answer: str
+    confirmation_id: str | None = None
+
+
+class ConfirmationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    confirmation_id: str = Field(min_length=1, max_length=128)
+    confirmed: bool
