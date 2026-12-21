@@ -50,13 +50,13 @@ def register_error_handlers(app: FastAPI) -> None:
         if issue["type"] == "json_invalid":
             return error(400, "Проверьте синтаксис JSON.")
         if issue["type"] == "extra_forbidden":
-            return error(422, "В запросе есть лишнее поле. Оставьте только message.")
+            return error(422, "В запросе есть лишнее поле.")
         if issue["loc"] == ("query", "limit"):
             return error(422, "Укажите в поле limit целое число от 1 до 100.")
         if issue["loc"] == ("body", "message"):
             return error(422, "Укажите в поле message текст длиной от 1 до 4000 символов.")
         if issue["loc"] == ("body",):
-            return error(422, "Передайте JSON-объект с полем message.")
+            return error(422, "Передайте JSON-объект.")
         return error(422, DESCRIPTIONS[422])
 
     @app.exception_handler(ProviderError)
