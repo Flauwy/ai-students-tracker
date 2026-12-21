@@ -6,7 +6,7 @@ from typing import Any
 from app import db, tools
 from app.config import settings
 from app.domain import repository as repo
-from app.domain import service
+from app.providers.base import SchedulingProvider
 from app.llm import provider
 from app.llm.prompts import build_system_prompt
 from app.llm.provider import AssistantTurn, ToolCall
@@ -45,17 +45,23 @@ def _assistant_message(turn: AssistantTurn) -> dict[str, Any]:
     }
 
 
-def _run_tool(student_id: int, call: ToolCall) -> dict[str, Any]:
-    payload = tools.call_tool(call.name, call.arguments, student_id=student_id)
+async def _run_tool(scheduling: SchedulingProvider, call: ToolCall) -> dict[str, Any]:
+    student_id = scheduling.student_id
+    payload = await tools.call_tool(call.name, call.arguments, provider=scheduling)
+    arguments = call.arguments
+    result = payload
+    if scheduling.mode == "schedule":
+        arguments = {}
+        result = {key: payload[key] for key in ("ok", "code", "booking_id") if key in payload}
     with db.session() as conn:
         conn.execute(
             """INSERT INTO tool_calls_log (student_id, tool_name, arguments, result, is_error, created_at)
                VALUES (?, ?, ?, ?, ?, ?)""",
             (
                 student_id,
-                call.name,
-                json.dumps(call.arguments, ensure_ascii=False),
-                json.dumps(payload, ensure_ascii=False)[:4000],
+                call.name if call.name in scheduling.supported_tools else "unknown_tool",
+                json.dumps(arguments, ensure_ascii=False),
+                json.dumps(result, ensure_ascii=False)[:4000],
                 int(not payload.get("ok", False)),
                 db.now_str(),
             ),
@@ -63,26 +69,29 @@ def _run_tool(student_id: int, call: ToolCall) -> dict[str, Any]:
     return payload
 
 
-async def answer(student_id: int, text: str) -> str:
+async def answer(scheduling: SchedulingProvider, text: str) -> str:
+    student_id = scheduling.student_id
+    subjects = await scheduling.subjects()
     with db.session() as conn:
         student = repo.get_student(conn, student_id)
         if student is None:
             raise ValueError("Студент не найден.")
-        subjects = service.subjects(conn)
         history = _history(conn, student_id)
         _save_message(conn, student_id, "user", text)
 
+    schedule = scheduling.mode == "schedule"
     messages: list[dict[str, Any]] = [
         {
             "role": "system",
             "content": build_system_prompt(
-                full_name=student.full_name, group_name=student.group_name, subjects=subjects
+                full_name=student.full_name, group_name=student.group_name, subjects=subjects, schedule=schedule
             ),
         },
         *history,
         {"role": "user", "content": text},
     ]
-    schemas = tools.schemas(subjects)
+    available = tools.schemas(subjects, schedule=schedule)
+    schemas = [s for s in available if s["function"]["name"] in scheduling.supported_tools]
 
     reply = "Не получилось ответить. Попробуйте переформулировать вопрос."
     for _ in range(settings.max_tool_steps):
@@ -94,7 +103,14 @@ async def answer(student_id: int, text: str) -> str:
 
         messages.append(_assistant_message(turn))
         for call in turn.tool_calls:
-            payload = _run_tool(student_id, call)
+            payload = await _run_tool(scheduling, call)
+            if schedule and (call.name in {"book_slot", "cancel_booking"} or not payload["ok"]):
+                reply = payload["message"]
+                if payload["ok"]:
+                    reply += f" Номер записи: {payload['booking_id']}."
+                with db.session() as conn:
+                    _save_message(conn, student_id, "assistant", reply)
+                return reply
             messages.append(
                 {
                     "role": "tool",
