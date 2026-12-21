@@ -99,3 +99,14 @@ tests/           тесты
 Зависимости не входят в репозиторий и ставятся командой `pip install -r requirements.txt`. Их список с лицензиями — в [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Модель Gemma и программа Ollama в проект не входят. Веса модели скачиваются отдельно командой `ollama pull`, их использование регулируется [Gemma Terms of Use](https://ai.google.dev/gemma/terms) и Prohibited Use Policy.
+
+## Локальная проверка FastAPI
+
+Из каталога `tracker` установите зависимости в виртуальное окружение и задайте на сервере трекера `SCHEDULE_JWT_SECRET` равным `JWT_SECRET` Schedule. Не выводите секреты в консоль и не добавляйте их в документацию.
+
+```powershell
+python -m pip --python .\venv\Scripts\python.exe install -r requirements.txt
+.\venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8001
+```
+
+Для запросов используйте JWT сессии Schedule в заголовке `Authorization: Bearer <JWT>`. `POST /api/chat` принимает JSON `{ "message": "Какие слоты есть завтра?", "discipline_id": 1 }`, где `discipline_id` необязателен. Ответ содержит `answer` и при необходимости `confirmation_id`. Новое предложение записи или отмены заменяет предыдущее для этого студента. Сверьте детали изменения и в течение пяти минут отправьте отдельный `POST /api/chat/confirm` с JSON `{ "confirmation_id": "...", "confirmed": true }` для подтверждения или `false` для отказа. Также доступны `GET /api/me` и `GET /api/chat/history`.
