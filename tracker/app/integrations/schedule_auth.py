@@ -11,6 +11,7 @@ from jose import JWTError, jwt
 
 from .. import db
 from ..config import settings
+from ..domain.repository import resolve_schedule_student
 from ..domain.session import StudentSession
 
 
@@ -87,14 +88,9 @@ async def login_student(*, transport: httpx.AsyncBaseTransport | None = None) ->
 
     name = form["lis_person_name_full"]
     with db.session() as conn:
-        row = conn.execute(
-            """INSERT INTO students (login, full_name, group_name) VALUES (?, ?, '')
-               ON CONFLICT(login) DO UPDATE SET full_name=excluded.full_name
-               RETURNING student_id""",
-            ("schedule:" + claims["sub"], name),
-        ).fetchone()
+        student_id = resolve_schedule_student(conn, claims["sub"], name)
     return StudentSession(
-        student_id=row["student_id"], moodle_user_id=claims["sub"], full_name=name,
+        student_id=student_id, moodle_user_id=claims["sub"], full_name=name,
         role=claims["role"], discipline_id=claims.get("discipline_id"),
         expires_at=expiry, token=token,
     )

@@ -24,5 +24,6 @@ def get_session(
         full_name=claims.name,
         role=claims.role,
         discipline_id=claims.discipline_id,
+        expires_at=claims.exp,
         token=token,
     )

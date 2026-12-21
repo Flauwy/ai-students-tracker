@@ -50,6 +50,18 @@ def list_students(conn: sqlite3.Connection) -> list[Student]:
 
 
 def resolve_schedule_student(conn: sqlite3.Connection, moodle_user_id: str, full_name: str) -> int:
+    legacy = conn.execute(
+        """
+        UPDATE students SET moodle_user_id = ?, full_name = ?
+        WHERE login = ? AND moodle_user_id IS NULL
+          AND NOT EXISTS (SELECT 1 FROM students WHERE moodle_user_id = ?)
+        RETURNING student_id
+        """,
+        (moodle_user_id, full_name, f"schedule:{moodle_user_id}", moodle_user_id),
+    ).fetchone()
+    if legacy is not None:
+        return legacy["student_id"]
+
     conn.execute(
         """
         INSERT INTO students (moodle_user_id, full_name, group_name, login)
