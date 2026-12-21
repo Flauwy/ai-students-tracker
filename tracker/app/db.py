@@ -51,6 +51,13 @@ def _at(days: int, hour: int, minute: int = 0) -> str:
 def init_db(db_path: Path | None = None, *, seed_demo: bool = True) -> None:
     with session(db_path) as conn:
         conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+        conn.execute("BEGIN IMMEDIATE")
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(students)")}
+        if "moodle_user_id" not in columns:
+            conn.execute("ALTER TABLE students ADD COLUMN moodle_user_id TEXT")
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_students_moodle_id ON students(moodle_user_id)"
+        )
         if seed_demo and conn.execute("SELECT COUNT(*) AS n FROM students").fetchone()["n"] == 0:
             _seed(conn)
 

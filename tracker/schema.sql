@@ -2,7 +2,8 @@ CREATE TABLE IF NOT EXISTS students (
     student_id INTEGER PRIMARY KEY,
     full_name  TEXT NOT NULL,
     group_name TEXT NOT NULL,
-    login      TEXT NOT NULL UNIQUE
+    login      TEXT NOT NULL UNIQUE,
+    moodle_user_id TEXT
 );
 
 CREATE TABLE IF NOT EXISTS labs (

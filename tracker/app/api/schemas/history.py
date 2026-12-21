@@ -1,0 +1,12 @@
+from typing import Literal
+
+from pydantic import BaseModel
+
+
+class HistoryMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str
+
+
+class HistoryResponse(BaseModel):
+    messages: list[HistoryMessage]
